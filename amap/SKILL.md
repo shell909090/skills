@@ -9,9 +9,9 @@ description: 使用高德地图查询地址坐标、搜索地点，以及规划�
 
 ## 身份与运行环境
 
-凭证固定为 `~/.config/agent/auth/amap.json.gpg`，允许 auth 目录是软链接。不得直接展示或手工解密凭证；仅让脚本内部加载。缺失时按[配置与用法](references/usage.md)指导操作者初始化，不搜索其他目录。
+凭证固定为 `~/.config/agent/auth/amap.json.age`，允许 auth 目录是软链接。不得直接展示或手工解密凭证；仅让脚本内部加载。缺失时按[配置与用法](references/usage.md)指导操作者初始化，不搜索其他目录。
 
-需要 Python 3.9+、GnuPG 及运行用户可用的解密私钥。
+需要 Python 3.9+、age 及运行用户可用的解密私钥。
 
 ## 使用
 

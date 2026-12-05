@@ -24,15 +24,15 @@ def request(url, method='GET', data=None, token=None):
     except HTTPError as e:
         raise RuntimeError('HTTP ' + str(e.code) + '（响应正文隐藏以免泄露凭证）') from None
 
-def gpg(args, data=None):
-    r = subprocess.run(['gpg', '--batch', '--quiet'] + args, input=data, capture_output=True, timeout=60)
+def age(args, data=None):
+    r = subprocess.run(['age'] + args, input=data, capture_output=True, timeout=60)
     if r.returncode:
-        raise RuntimeError('GPG 操作失败，请检查密钥及 gpg-agent')
+        raise RuntimeError('age 操作失败，请检查 ~/.config/age/ 下的密钥')
     return r.stdout
 
 def save(path, cfg):
-    encrypted = gpg(['--encrypt', '--recipient', cfg['gpg_recipient']], json.dumps(cfg).encode())
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix='.trello-', suffix='.gpg')
+    encrypted = age(['--encrypt', '-R', str(Path.home() / '.config/age/agent.pub')], json.dumps(cfg).encode())
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix='.trello-', suffix='.age')
     try:
         with os.fdopen(fd, 'wb') as f:
             f.write(encrypted)
@@ -163,20 +163,20 @@ def main():
     a = p.parse_args()
     if a.cmd not in ("login", "refresh"):
         a.method, a.path, request_body = prepare_request(a)
-    path = (Path.home() / '.config/agent/auth/trello.json.gpg').resolve()
+    path = (Path.home() / '.config/agent/auth/trello.json.age').resolve()
     if not path.is_file():
-        raise RuntimeError('缺少凭证：~/.config/agent/auth/trello.json.gpg；请按技能配置说明创建。')
+        raise RuntimeError('缺少凭证：~/.config/agent/auth/trello.json.age；请按技能配置说明创建。')
     lockdir = Path(tempfile.gettempdir()) / ('trello-' + str(os.getuid()))
     lockdir.mkdir(parents=True, exist_ok=True, mode=0o700)
     lock = lockdir / hashlib.sha256(str(path).encode()).hexdigest()
     with open(lock, 'a') as f:
         fcntl.flock(f, fcntl.LOCK_EX)
-        cfg = json.loads(gpg(['--decrypt', str(path)]))
-        for k in ('client_id', 'client_secret', 'redirect_uri', 'scopes', 'gpg_recipient'):
+        cfg = json.loads(age(['--decrypt', '-i', str(Path.home() / '.config/age/agent.key'), str(path)]))
+        for k in ('client_id', 'client_secret', 'redirect_uri', 'scopes'):
             if not cfg.get(k):
                 raise RuntimeError('缺少配置字段：' + k)
         # Check encryption works before rotating any token.
-        gpg(['--encrypt', '--recipient', cfg['gpg_recipient']], b'check')
+        age(['--encrypt', '-R', str(Path.home() / '.config/age/agent.pub')], b'check')
         if a.cmd == 'login':
             verifier = secrets.token_urlsafe(48)
             state = secrets.token_urlsafe(32)
@@ -211,5 +211,5 @@ if __name__ == '__main__':
     try:
         main()
     except (Exception, KeyboardInterrupt) as e:
-        print(str(e) if isinstance(e, RuntimeError) else '操作失败（详细异常隐藏）；请检查配置、网络和 GPG。', file=sys.stderr)
+        print(str(e) if isinstance(e, RuntimeError) else '操作失败（详细异常隐藏）；请检查配置、网络和 age。', file=sys.stderr)
         sys.exit(1)

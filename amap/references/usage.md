@@ -4,7 +4,7 @@
 
 ## 初始化
 
-由操作者取得服务凭证，以以下 JSON 字段保存为 `~/.config/agent/auth/amap.json.gpg`。字段名不是环境变量注入入口；脚本仅使用该 GPG 文件。
+由操作者取得服务凭证，以以下 JSON 字段保存为 `~/.config/agent/auth/amap.json.age`。字段名不是环境变量注入入口；脚本仅使用该 age 文件。
 
 ```json
 {"AMAP_API_KEY": "YOUR_AMAP_API_KEY"}
@@ -12,7 +12,7 @@
 
 在高德开放平台为应用申请 Web 服务 Key。
 
-由操作者用自己的 GPG 公钥加密 JSON；可用 Emacs 编辑加密文件。不要把实际值交给助手或保存到仓库。GPG 根据密文选择私钥，无需硬编码公钥指纹。
+由操作者用~/.config/age/agent.pub 中的公钥加密 JSON；可用配置 age.el 的 Emacs 编辑加密文件。不要把实际值交给助手或保存到仓库。脚本使用 ~/.config/age/agent.key 解密。
 
 ### 地理编码
 

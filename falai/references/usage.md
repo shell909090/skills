@@ -4,7 +4,7 @@
 
 ## 初始化
 
-由操作者取得服务凭证，以以下 JSON 字段保存为 `~/.config/agent/auth/falai.json.gpg`。字段名不是环境变量注入入口；脚本仅使用该 GPG 文件。
+由操作者取得服务凭证，以以下 JSON 字段保存为 `~/.config/agent/auth/falai.json.age`。字段名不是环境变量注入入口；脚本仅使用该 age 文件。
 
 ```json
 {"FALAI_API_KEY": "YOUR_FALAI_API_KEY"}
@@ -12,7 +12,7 @@
 
 在 fal.ai 控制台创建 API Key，选择任务所需权限；余额查询可能需要额外权限。
 
-由操作者用自己的 GPG 公钥加密 JSON；可用 Emacs 编辑加密文件。不要把实际值交给助手或保存到仓库。GPG 根据密文选择私钥，无需硬编码公钥指纹。
+由操作者用~/.config/age/agent.pub 中的公钥加密 JSON；可用配置 age.el 的 Emacs 编辑加密文件。不要把实际值交给助手或保存到仓库。脚本使用 ~/.config/age/agent.key 解密。
 
 ## 余额
 
@@ -32,7 +32,7 @@ python3 scripts/falai.py balance
 - `403 / not permitted`：检查该 Key 是否具有目标接口要求的权限，不能据此判断 Key 整体失效。
 - 使用 `python3 scripts/falai.py models --limit 1` 做只读验证；余额查询还需要额外权限。
 - 脚本使用 `Authorization: Key <完整密钥>`，无需因上述现象修改认证头。
-- 允许脚本内部加载和解密凭证；不要直接调用 GPG 解密、查看或输出凭证内容。
+- 允许脚本内部加载和解密凭证；不要直接调用 age 解密、查看或输出凭证内容。
 
 ## 查找模型
 
@@ -73,7 +73,7 @@ jq -n --arg prompt "a mountain at sunrise" '{prompt:$prompt}' | python3 scripts/
 
 模型 endpoint 使用完整路径，例如 `fal-ai/flux/schnell`。脚本只会向 fal.ai 固定域名发送认证请求，不接受任意 URL。
 
-`--input` 不允许读取 `凭证目录` 或 `.gpg` 文件。除非明确需要 data URI，否则不要在模型输入中设置 `sync_mode: true`；该选项可能把媒体直接嵌入 JSON，造成输出过长。
+`--input` 不允许读取 `凭证目录` 或 `.age`、`.gpg` 文件。除非明确需要 data URI，否则不要在模型输入中设置 `sync_mode: true`；该选项可能把媒体直接嵌入 JSON，造成输出过长。
 
 ## 队列推理
 

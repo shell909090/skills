@@ -2,9 +2,9 @@
 
 ## 部署和依赖
 
-Python 3.9+ 标准库、Unix `fcntl` 文件锁、GnuPG、系统 CA 证书和网络。时间按本机时区显示。脚本仅从 `~/.config/agent/auth/vultr.json.gpg` 读取，不提供路径参数或环境变量覆盖。
+Python 3.9+ 标准库、Unix `fcntl` 文件锁、age、系统 CA 证书和网络。时间按本机时区显示。脚本仅从 `~/.config/agent/auth/vultr.json.age` 读取，不提供路径参数或环境变量覆盖。
 
-若 auth 目录由同步程序管理，将 `vultr.json.gpg` 单文件链接到**明确排除同步的本机目录**，例如 `~/.local/state/agent/auth/vultr.json.gpg`。实际目录权限 700、文件 600。每台机器必须独立授权；同一授权的 refresh token 不可复制共享。本技能不会自动移动或覆盖现有凭证。已有文件时先停止所有旧脚本和刷新任务，再移动密文、建立链接并检查同步规则；不要用复制方式留下两个可刷新副本。其他机器不能靠复制该密文完成迁移。
+若 auth 目录由同步程序管理，将 `vultr.json.age` 单文件链接到**明确排除同步的本机目录**，例如 `~/.local/state/agent/auth/vultr.json.age`。实际目录权限 700、文件 600。每台机器必须独立授权；同一授权的 refresh token 不可复制共享。本技能不会自动移动或覆盖现有凭证。已有文件时先停止所有旧脚本和刷新任务，再移动密文、建立链接并检查同步规则；不要用复制方式留下两个可刷新副本。其他机器不能靠复制该密文完成迁移。
 
 脚本解析整个凭证路径的软链接；与 Trello 一样，在本机系统临时目录的 `vultr-<UID>/<实际凭证路径的SHA256>` 建立锁，通常位于 `/tmp/`，不放入凭证目录或同步目录。系统临时目录须为本机不同步目录。此锁文件在释放锁时不删除，所有调用对同一 inode 使用 `flock`，等待最多 60 秒。取得锁后才读取、检查有效期、刷新并写回；退出或进程崩溃会释放内核锁。旧 `vultr-token.py` 不得继续运行。
 
@@ -31,19 +31,18 @@ Python 3.9+ 标准库、Unix `fcntl` 文件锁、GnuPG、系统 CA 证书和网�
 
 流量及账单查询使用的权限：`account.billing.Read`、`account.bandwidth.Read`、`compute.instance.List`、`compute.instance.Read`、`metrics.instance.List`。权限取决于你的应用配置，不预设或扩大授权。
 
-用支持 GPG 的编辑器创建加密 JSON（下列均为占位符）：
+用支持 age 的编辑器创建加密 JSON（下列均为占位符）：
 
 ```json
 {
   "provider_id": "YOUR_PROVIDER_ID",
   "client_id": "YOUR_CLIENT_ID",
   "client_secret": "YOUR_CLIENT_SECRET",
-  "callback": "http://localhost:8765/callback",
-  "gpg_recipient": "YOUR_GPG_PUBLIC_KEY_FINGERPRINT"
+  "callback": "http://localhost:8765/callback"
 }
 ```
 
-已有 token 的文件保留原字段，添加自己的 `gpg_recipient` 即可。解密无需配置私钥指纹；加密写回需要接收者公钥。不要把 secret 放在命令行、普通临时文件或对话里。
+已有 token 的文件保留原字段。不要把 secret 放在命令行、普通临时文件或对话里。
 
 运行 `python3 scripts/vultr.py login`，按提示在 Console 选择该应用授权。浏览器跳转到注册的 callback 后复制完整 URL，粘贴到脚本的隐藏输入。脚本不监听端口，浏览器提示连接失败不影响地址栏中的 code；callback 必须与配置完全一致。不要接受他人提供的授权回调。该模式由操作者发起并选择 Console 授权，未自动构造带 state/PKCE 的浏览器授权 URL。
 

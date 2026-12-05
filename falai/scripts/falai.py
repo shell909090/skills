@@ -20,7 +20,7 @@ SYNC_BASE_URL = "https://fal.run"
 PLATFORM_BASE_URL = "https://api.fal.ai/v1"
 STORAGE_BASE_URL = "https://rest.alpha.fal.ai"
 USER_AGENT = "agent-falai-api/0.1"
-CREDENTIALS_FILE = Path.home() / ".config" / "agent" / "auth" / "falai.json.gpg"
+CREDENTIALS_FILE = Path.home() / ".config" / "agent" / "auth" / "falai.json.age"
 AUTH_DIR = CREDENTIALS_FILE.parent.resolve()
 ENDPOINT_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
@@ -39,9 +39,7 @@ def api_key():
     try:
         result = subprocess.run(
             [
-                "gpg",
-                "--quiet",
-                "--decrypt",
+                "age", "--decrypt", "-i", str(Path.home() / ".config/age/agent.key"),
                 str(CREDENTIALS_FILE),
             ],
             stdout=subprocess.PIPE,
@@ -50,12 +48,12 @@ def api_key():
             timeout=30,
         )
     except FileNotFoundError:
-        fail("Unable to load fal.ai credentials", {"reason": "gpg is not installed"})
+        fail("Unable to load fal.ai credentials", {"reason": "age is not installed"})
     except subprocess.TimeoutExpired:
-        fail("Unable to load fal.ai credentials", {"reason": "gpg decryption timed out"})
+        fail("Unable to load fal.ai credentials", {"reason": "age decryption timed out"})
 
     if result.returncode != 0:
-        fail("Unable to load fal.ai credentials", {"reason": "gpg decryption failed"})
+        fail("Unable to load fal.ai credentials", {"reason": "age decryption failed"})
     try:
         credentials = json.loads(result.stdout.decode("utf-8-sig"))
     except UnicodeDecodeError:
@@ -149,7 +147,7 @@ def load_input(args):
                 source = sys.stdin.read()
             else:
                 input_path = Path(args.input).expanduser().resolve()
-                if input_path.suffix == ".gpg" or input_path == AUTH_DIR or AUTH_DIR in input_path.parents:
+                if input_path.suffix in {".age", ".gpg"} or input_path == AUTH_DIR or AUTH_DIR in input_path.parents:
                     fail("Refusing to use a credential file as model input")
                 source = input_path.read_text(encoding="utf-8")
         except OSError as error:

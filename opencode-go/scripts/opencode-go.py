@@ -5,8 +5,8 @@
   opencode-go.py           # 人类可读：每个窗口的使用率 + 重置时间
   opencode-go.py --json    # 服务器原始 JSON，便于其他脚本消费
 
-凭证: gpg 解密统一目录中的
-      配置的 opencode-go.json.gpg 的 OPENCODE_GO_API_KEY 字段。
+凭证: age 解密统一目录中的
+      配置的 opencode-go.json.age 的 OPENCODE_GO_API_KEY 字段。
       key 只在内存中使用，不打印、不落盘、不写缓存。
       这把 key 只用于读 usage，不要拿去做推理或别的调用。
 
@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 API_URL = "https://opencode.ai/zen/go/v1/usage"
 KEY_ENV = "OPENCODE_GO_API_KEY"
-CREDENTIALS_FILE = Path.home() / ".config" / "agent" / "auth" / "opencode-go.json.gpg"
+CREDENTIALS_FILE = Path.home() / ".config" / "agent" / "auth" / "opencode-go.json.age"
 # 人类可读输出使用固定显示时区；JSON 保留服务端时间。
 LOCAL_TZ = ZoneInfo("Asia/Shanghai")
 WINDOWS = (("rolling", "5h"), ("weekly", "week"), ("monthly", "month"))
@@ -39,23 +39,23 @@ def die(msg: str, code: int) -> None:
 
 
 def load_key() -> str:
-    """从统一 GPG 文件读取凭证，不回显值。"""
+    """从统一 age 文件读取凭证，不回显值。"""
     if not CREDENTIALS_FILE.exists():
         die(f"缺少凭证：{CREDENTIALS_FILE}；请按技能配置说明创建加密 JSON。", 2)
 
     try:
         result = subprocess.run(
-            ["gpg", "--quiet", "--decrypt",
+            ["age", "--decrypt", "-i", str(Path.home() / ".config/age/agent.key"),
              str(CREDENTIALS_FILE)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=30,
         )
     except FileNotFoundError:
-        die(f"错误：系统未安装 gpg。", 2)
+        die(f"错误：系统未安装 age。", 2)
     except subprocess.TimeoutExpired:
-        die("错误：gpg 解密超时。", 2)
+        die("错误：age 解密超时。", 2)
 
     if result.returncode != 0:
-        die("错误：gpg 解密失败（没有对应私钥，或文件已损坏）。", 2)
+        die("错误：age 解密失败（没有对应私钥，或文件已损坏）。", 2)
 
     try:
         creds = json.loads(result.stdout.decode("utf-8-sig"))

@@ -5,19 +5,18 @@
 1. 打开 https://trello.com/apps/admin ，创建非 Power-Up app（如界面提供该类型），进入 OAuth 2.0，Security Type 选 Confidential。非 Power-Up app 没有 Power-Up 的单工作区限制。
 2. 设置 Callback URL 为你控制的地址，并将完全相同的地址填入 redirect_uri。当前脚本采用手动粘贴完整回调 URL：该页面不需处理 code，但应避免第三方脚本、访问日志及外部跳转。若控制台允许 localhost，可用 http://localhost:8766/callback；授权后页面无法连接也可从地址栏复制 URL。
 3. 勾选 read:member:trello、read:board:trello；需要修改卡片时再加 write:board:trello；读取工作区可加 read:organization:trello。保存后复制 Client ID 和 Client Secret。
-4. 自行将下列 JSON 加密保存到 `~/.config/agent/auth/trello.json.gpg`（实际值不要发到对话，也不要作为 shell 参数）。gpg_recipient 是本机可用加密公钥的指纹，必须也能解密。
+4. 自行将下列 JSON 加密保存到 `~/.config/agent/auth/trello.json.age`（实际值不要发到对话，也不要作为 shell 参数）。
 
 ```json
 {
   "client_id": "你的 Client ID",
   "client_secret": "你的 Client Secret",
   "redirect_uri": "与你注册的 Callback URL 完全一致",
-  "scopes": ["read:member:trello", "read:board:trello", "write:board:trello"],
-  "gpg_recipient": "你的 GPG 公钥指纹"
+  "scopes": ["read:member:trello", "read:board:trello", "write:board:trello"]
 }
 ```
 
-可由密码管理器/编辑器通过管道将 JSON 输入 `gpg --encrypt --recipient 公钥指纹 --output ~/.config/agent/auth/trello.json.gpg`。不要把明文保存在同步目录。
+可由密码管理器/编辑器通过管道将 JSON 输入 `age -R ~/.config/age/agent.pub -o ~/.config/agent/auth/trello.json.age`。不要把明文保存在同步目录。
 
 ```bash
 python3 scripts/trello.py login
@@ -31,7 +30,7 @@ python3 scripts/trello.py api POST /cards --data '{"idList":"LIST_ID","name":"�
 
 login 输出授权链接，完成授权后在本地终端隐藏输入完整回调 URL。脚本验证 state，使用 PKCE 换取令牌。offline_access 自动加入；令牌仅在内存解密，刷新后原子加密写回同一文件。禁读/打印凭证文件或手工解密展示。路径前不加 /1。HTTP 错误不输出响应正文；失败写请求不会自动重试。
 
-同一份凭证只由一个运行节点负责刷新：本机文件锁无法协调多台服务器，refresh token 会轮换。需确保 gpg-agent 可无人值守解密。刷新写回若失败，应重新 login。部署后可用 `workspace list` 和 `board list` 验证读取权限。
+同一份凭证只由一个运行节点负责刷新：本机文件锁无法协调多台服务器，refresh token 会轮换。需确保 脚本可用 ~/.config/age/agent.key 无人值守解密。刷新写回若失败，应重新 login。部署后可用 `workspace list` 和 `board list` 验证读取权限。
 
 官方文档：
 - https://developer.atlassian.com/cloud/trello/guides/rest-api/oauth-2-client-configuration/

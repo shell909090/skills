@@ -347,7 +347,7 @@ import hashlib
 import tempfile
 from contextlib import contextmanager
 
-TOKEN_FILE = Path.home() / '.config' / 'agent' / 'auth' / 'vultr.json.gpg'
+TOKEN_FILE = Path.home() / '.config' / 'agent' / 'auth' / 'vultr.json.age'
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -379,14 +379,14 @@ def store_lock(path):
         os.close(fd)  # Never unlink: waiters must keep using the same inode.
 
 
-def gpg(arguments, data=None):
+def age(arguments, data=None):
     try:
-        result = subprocess.run(['gpg', '--batch', '--quiet'] + arguments,
+        result = subprocess.run(['age'] + arguments,
                                 input=data, capture_output=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
-        die('GPG 不可用或超时。', 2)
+        die('age 不可用或超时。', 2)
     if result.returncode:
-        die('GPG 操作失败，请检查私钥、加密接收者和 gpg-agent。', 2)
+        die('age 操作失败，请检查~/.config/age/ 下的密钥。', 2)
     return result.stdout
 
 
@@ -394,7 +394,7 @@ def load_store(path):
     if not path.is_file():
         die(f'缺少凭证：{TOKEN_FILE}；请按 references/usage.md 初始化。', 2)
     try:
-        data = json.loads(gpg(['--decrypt', str(path)]))
+        data = json.loads(age(['--decrypt', '-i', str(Path.home() / '.config/age/agent.key'), str(path)]))
     except (ValueError, UnicodeError):
         die('凭证不是合法 JSON。', 2)
     if not isinstance(data, dict):
@@ -403,10 +403,7 @@ def load_store(path):
 
 
 def save_store(path, data):
-    recipient = data.get('gpg_recipient')
-    if not isinstance(recipient, str) or not recipient.strip():
-        die('凭证缺少 gpg_recipient，请用 Emacs 添加自己的加密公钥指纹。', 2)
-    ciphertext = gpg(['--encrypt', '--recipient', recipient],
+    ciphertext = age(['--encrypt', '-R', str(Path.home() / '.config/age/agent.pub')],
                      json.dumps(data, ensure_ascii=False).encode())
     fd, name = tempfile.mkstemp(prefix='.' + path.name + '-', dir=path.parent)
     try:

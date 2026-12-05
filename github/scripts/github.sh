@@ -2,7 +2,7 @@
 set -euo pipefail
 set +x
 
-readonly CREDENTIALS_FILE="$HOME/.config/agent/auth/github.json.gpg"
+readonly CREDENTIALS_FILE="$HOME/.config/agent/auth/github.json.age"
 
 if (($# == 0)); then
   printf '%s\n' 'Usage: github.sh <command> [arguments...]' >&2
@@ -80,7 +80,7 @@ case "$1" in
     ;;
 esac
 
-for command in gpg jq gh; do
+for command in age jq gh; do
   if ! command -v "$command" >/dev/null 2>&1; then
     printf 'github.sh: required command is not installed: %s\n' "$command" >&2
     exit 1
@@ -93,7 +93,7 @@ if [[ ! -f "$CREDENTIALS_FILE" ]]; then
 fi
 
 if ! GH_TOKEN="$(
-  gpg --quiet --decrypt "$CREDENTIALS_FILE" 2>/dev/null |
+  age -d -i "$HOME/.config/age/agent.key" "$CREDENTIALS_FILE" 2>/dev/null |
     jq -er '.GH_TOKEN | select(type == "string" and length > 0)'
 )"; then
   printf '%s\n' 'github.sh: unable to load GH_TOKEN' >&2

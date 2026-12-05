@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 
 BASE_URL = "https://restapi.amap.com/v3"
 USER_AGENT = "agent-amap-api/0.1"
-CREDENTIALS_FILE = Path.home() / ".config" / "agent" / "auth" / "amap.json.gpg"
+CREDENTIALS_FILE = Path.home() / ".config" / "agent" / "auth" / "amap.json.age"
 
 
 def fail(message, detail=None):
@@ -31,9 +31,7 @@ def api_key():
     try:
         result = subprocess.run(
             [
-                "gpg",
-                "--quiet",
-                "--decrypt",
+                "age", "--decrypt", "-i", str(Path.home() / ".config/age/agent.key"),
                 str(CREDENTIALS_FILE),
             ],
             stdout=subprocess.PIPE,
@@ -42,12 +40,12 @@ def api_key():
             timeout=30,
         )
     except FileNotFoundError:
-        fail("Unable to load Amap credentials", {"reason": "gpg is not installed"})
+        fail("Unable to load Amap credentials", {"reason": "age is not installed"})
     except subprocess.TimeoutExpired:
-        fail("Unable to load Amap credentials", {"reason": "gpg decryption timed out"})
+        fail("Unable to load Amap credentials", {"reason": "age decryption timed out"})
 
     if result.returncode != 0:
-        fail("Unable to load Amap credentials", {"reason": "gpg decryption failed"})
+        fail("Unable to load Amap credentials", {"reason": "age decryption failed"})
 
     try:
         plaintext = result.stdout.decode("utf-8-sig")

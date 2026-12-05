@@ -1,4 +1,4 @@
-"""Lock boundaries without GPG, real credentials, or network requests."""
+"""Lock boundaries without age, real credentials, or network requests."""
 import fcntl
 import importlib.util
 import json
@@ -18,11 +18,11 @@ class LockTests(unittest.TestCase):
     def test_refresh_locked_business_unlocked(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            path = root / '.config/agent/auth/trello.json.gpg'
+            path = root / '.config/agent/auth/trello.json.age'
             path.parent.mkdir(parents=True)
             path.touch()
             cfg = dict(client_id='test', client_secret='test', redirect_uri='http://localhost/callback',
-                       scopes=['read'], gpg_recipient='test', refresh_token='old', expires_at=0)
+                       scopes=['read'], refresh_token='old', expires_at=0)
             lock = root / ('trello-' + str(os.getuid())) / t.hashlib.sha256(str(path).encode()).hexdigest()
             events = []
             def is_locked():
@@ -46,7 +46,7 @@ class LockTests(unittest.TestCase):
                 return {}
             with patch.object(t.Path, 'home', return_value=root), \
                  patch.object(t.tempfile, 'gettempdir', return_value=tmp), \
-                 patch.object(t, 'gpg', return_value=json.dumps(cfg).encode()), \
+                 patch.object(t, 'age', return_value=json.dumps(cfg).encode()), \
                  patch.object(t, 'exchange', exchange), patch.object(t, 'save', save), \
                  patch.object(t, 'request', request), \
                  patch('sys.argv', ['trello.py', 'api', 'GET', '/members/me']):

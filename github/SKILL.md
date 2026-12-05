@@ -1,6 +1,6 @@
 ---
 name: github
-description: 通过 GPG 凭证包装器拉取指定分支，并使用 GitHub CLI 查询仓库、Issue、Pull Request、Actions、Release 和 Dependabot 漏洞提醒，并执行用户授权的管理操作。
+description: 通过 age 凭证包装器拉取指定分支，并使用 GitHub CLI 查询仓库、Issue、Pull Request、Actions、Release 和 Dependabot 漏洞提醒，并执行用户授权的管理操作。
 ---
 
 # GitHub
@@ -9,7 +9,7 @@ description: 通过 GPG 凭证包装器拉取指定分支，并使用 GitHub CLI
 
 ## 身份与环境
 
-需要 Bash、GnuPG、jq、GitHub CLI（gh），Git 操作另需 Git。凭证固定为 `~/.config/agent/auth/github.json.gpg`，支持目录或文件软链接。只让脚本内部解密，不直接读取、展示凭证或运行 `gh auth token`。
+需要 Bash、age、jq、GitHub CLI（gh），Git 操作另需 Git。凭证固定为 `~/.config/agent/auth/github.json.age`，支持目录或文件软链接。只让脚本内部解密，不直接读取、展示凭证或运行 `gh auth token`。
 
 包装器将 JSON 中的 `GH_TOKEN` 交给 gh；不执行登录、不写回凭证、不自动刷新。初始化、权限与同步约定见 [配置与用法](references/usage.md)。
 

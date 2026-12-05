@@ -13,7 +13,7 @@ v = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(v)
 
 
-def fake_gpg(arguments, data=None):
+def fake_age(arguments, data=None):
     return data if '--encrypt' in arguments else Path(arguments[-1]).read_bytes()
 
 
@@ -22,11 +22,11 @@ class RotationTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='vultr-test-')
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.target = self.root / 'actual.gpg'
-        self.link = self.root / 'entry.gpg'
+        self.target = self.root / 'actual.age'
+        self.link = self.root / 'entry.age'
         self.link.symlink_to(self.target)
-        self.target.write_text(json.dumps({'refresh_token': 'old', 'gpg_recipient': 'test', 'expires_at': 0}))
-        self.patches = [patch.object(v, 'TOKEN_FILE', self.link), patch.object(v, 'gpg', fake_gpg),
+        self.target.write_text(json.dumps({'refresh_token': 'old', 'expires_at': 0}))
+        self.patches = [patch.object(v, 'TOKEN_FILE', self.link), patch.object(v, 'age', fake_age),
                         patch.object(v.tempfile, 'gettempdir', return_value=str(self.root / 'local-tmp'))]
         for p in self.patches:
             p.start()
@@ -39,7 +39,7 @@ class RotationTests(unittest.TestCase):
                 out.write('request\n')
             time.sleep(0.1)
             return {'access_token': 'new', 'refresh_token': 'rotated',
-                    'expires_at': time.time() + 3600, 'gpg_recipient': 'test'}
+                    'expires_at': time.time() + 3600}
         with patch.object(v, 'token_request', exchange):
             ctx = multiprocessing.get_context('fork')
             workers = [ctx.Process(target=v.access_token) for _ in range(6)]
