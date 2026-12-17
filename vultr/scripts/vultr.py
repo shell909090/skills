@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Vultr OAuth、账户流量及账单查询。"""
 import argparse
+import http.client
 import json
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -22,6 +24,11 @@ GIB = 1024 ** 3
 def die(msg, code):
     print(msg, file=sys.stderr)
     sys.exit(code)
+
+
+def require_login(reason):
+    die(f'Vultr 需要重新登录（{reason}）。请在交互终端执行：\n'
+        'python3 ~/.agents/skills/vultr/scripts/vultr.py login', 2)
 
 
 # ---------------------------------------------------------------- HTTP
@@ -49,11 +56,13 @@ def api_get(key, path, params=None, timeout=30):
                     time.sleep(5)
                 continue
             if exc.code == 401:
-                die(f"错误：HTTP 401 OAuth token 无效或权限不足（{path}）：{body}", 3)
+                require_login('API 拒绝访问令牌，HTTP 401')
             if exc.code == 403:
                 die(f"错误：HTTP 403 该 token 无权访问 {path}（IP 白名单或权限范围？）：{body}", 3)
             if exc.code == 404:
                 die(f"错误：HTTP 404 {path} 不存在（端点可能已变更）：{body}", 3)
+            if 500 <= exc.code < 600:
+                die(f'Vultr 查询服务异常（HTTP {exc.code}），请稍后重试查询。', 3)
             die(f"错误：HTTP {exc.code} {path}：{body}", 3)
         except urllib.error.URLError as exc:
             die(f"错误：网络不可达（{exc.reason}）", 3)
@@ -314,7 +323,7 @@ def main():
     subs.add_parser("charges", parents=[common], help="本账期未出账费用明细")
     hist = subs.add_parser("history", parents=[common], help="已出账的账单历史")
     hist.add_argument("-n", "--limit", type=int, default=10, help="条数，默认 10")
-    subs.add_parser("login", help="从 Console 授权回调换取并保存 OAuth token")
+    subs.add_parser("login", help="生成 Vultr 授权链接，粘贴完整回调 URL 后保存 OAuth token")
     subs.add_parser("refresh", help="检查有效期，必要时刷新")
     subs.add_parser("show", help="显示认证状态，不输出凭证")
     args = parser.parse_args()
@@ -433,16 +442,31 @@ def token_request(store, form):
             'Authorization': 'Basic ' + basic,
             'Content-Type': 'application/x-www-form-urlencoded',
             'Accept': 'application/json'})
-    try:
-        with OPENER.open(req, timeout=30) as response:
-            payload = json.load(response)
-    except (OSError, ValueError):
-        die('Token 请求失败，结果可能不确定；不要重试旧 refresh token，请重新 login。', 3)
+    refreshing = form['grant_type'] == 'refresh_token'
+    action = '刷新凭证' if refreshing else '交换授权码'
+    for attempt in range(2):
+        try:
+            with OPENER.open(req, timeout=30) as response:
+                payload = json.load(response)
+            break
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            reason = f'HTTP {exc.code}'
+            if exc.code not in (408, 429) and not 500 <= exc.code < 600:
+                require_login(f'{action}被拒绝，{reason}')
+        except (OSError, http.client.HTTPException):
+            reason = '网络连接或响应中断'
+        except ValueError:
+            require_login(f'{action}返回无效 JSON，无法确认结果')
+        if not refreshing or attempt:
+            require_login(f'{action}失败，{reason}，无法确认结果')
+        print(f'Vultr 刷新凭证失败（{reason}），2 秒后重试一次。', file=sys.stderr)
+        time.sleep(2)
     if (not isinstance(payload, dict)
             or not isinstance(payload.get('access_token'), str) or not payload['access_token']
             or not isinstance(payload.get('refresh_token'), str) or not payload['refresh_token']
             or not isinstance(payload.get('expires_in'), (int, float)) or payload['expires_in'] <= 0):
-        die('Token 响应字段不完整，请重新 login。', 3)
+        require_login('Token 响应字段不完整')
     updated = dict(store)
     updated.update({key: payload[key] for key in ('access_token', 'refresh_token')})
     updated.update(expires_at=time.time() + payload['expires_in'], token_type='Bearer',
@@ -464,10 +488,10 @@ def access_token():
     with store_lock(path):
         store = load_store(path)  # Re-read only after acquiring the lock.
         if store.get('refresh_pending'):
-            die('上次刷新未确认完成；禁止重用旧 refresh token，请重新 login。', 2)
+            require_login('上次刷新未确认完成，refresh_pending=true')
         if not fresh(store):
             if not store.get('refresh_token'):
-                die('没有 refresh_token，请先 login。', 2)
+                require_login('缺少 refresh_token')
             # Durable intent also preflights encryption and atomic writing before rotation.
             store['refresh_pending'] = True
             save_store(path, store)
@@ -477,15 +501,22 @@ def access_token():
         return store['access_token']
 
 
-def callback_code(raw, callback):
-    parsed = urllib.parse.urlsplit(raw)
+def callback_code(raw, callback, state):
+    parsed = urllib.parse.urlsplit(raw.strip())
     expected = urllib.parse.urlsplit(callback)
     if ((parsed.scheme, parsed.netloc, parsed.path) !=
             (expected.scheme, expected.netloc, expected.path) or parsed.fragment):
         die('回调 URL 与凭证中的 callback 不匹配。', 2)
-    query = urllib.parse.parse_qs(parsed.query)
-    if 'error' in query or len(query.get('code', [])) != 1:
-        die('授权失败或回调缺少唯一 code。', 2)
+    query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+    for key, values in urllib.parse.parse_qs(expected.query, keep_blank_values=True).items():
+        if query.get(key) != values:
+            die('回调 URL 的固定参数与配置不匹配。', 2)
+    if query.get('state') != [state]:
+        die('回调 state 缺失或不匹配，请重新 login 并使用本次生成的链接。', 2)
+    if 'error' in query:
+        die('Vultr 未批准授权，请重新 login。', 2)
+    if len(query.get('code', [])) != 1 or not query['code'][0].strip():
+        die('回调缺少唯一有效的授权码，请复制跳转后的完整 URL。', 2)
     return query['code'][0]
 
 
@@ -500,14 +531,22 @@ def auth_command(command):
     if command == 'login':
         initial = load_store(path)
         callback = initial.get('callback')
-        if not isinstance(callback, str) or urllib.parse.urlsplit(callback).scheme not in ('http', 'https'):
-            die('凭证缺少合法 callback URL。', 2)
-        print('在 Vultr Console 的 OAuth Applications 中选择你的应用并授权。')
-        print('回调必须与凭证的 callback 完全一致；无需本机监听。')
-        print('浏览器跳转后，复制完整 URL 到下面的隐藏输入（不要贴到对话中）。')
         if not sys.stdin.isatty():
             die('login 需要交互终端，以隐藏回调 URL 输入。', 2)
-        code = callback_code(getpass.getpass('完整回调 URL: '), callback)
+        client_id = initial.get('client_id')
+        if not isinstance(client_id, str) or not client_id.strip():
+            die('凭证缺少 client_id。', 2)
+        target = urllib.parse.urlsplit(callback if isinstance(callback, str) else '')
+        if target.scheme not in ('http', 'https') or not target.hostname or target.fragment:
+            die('凭证缺少合法 callback URL。', 2)
+        state = secrets.token_urlsafe(32)
+        params = urllib.parse.urlencode({'client_id': client_id, 'redirect_uri': callback,
+                                         'response_type': 'code', 'state': state})
+        print('1. 在浏览器打开以下链接，确认应用和权限后点击 Authorize。')
+        print('https://console.vultr.com/oauth/authorize?' + params)
+        print('2. 跳转后复制地址栏中的完整回调 URL。localhost 显示连接失败也可以复制。')
+        print('3. 粘贴到此终端并按回车。输入不会显示，请勿发到对话中。', flush=True)
+        code = callback_code(getpass.getpass('完整回调 URL: '), callback, state)
         with store_lock(path):
             store = load_store(path)
             if any(store.get(k) != initial.get(k) for k in ('client_id', 'client_secret', 'provider_id', 'callback')):

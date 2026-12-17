@@ -17,7 +17,7 @@ Python 3.9+ 标准库、Unix `fcntl` 文件锁、age、系统 CA 证书和网络
 认证生命周期的补偿规则：
 
 1. 本机锁竞争：阻塞等待，获得锁后重读最新凭证；超过 60 秒退出，不发请求。
-2. 请求已开始但未确认新凭证落盘：保留 `refresh_pending`，后续停止刷新。宁可要求重新授权，也不猜测旧 refresh token 是否仍有效。
+2. 刷新遇网络中断、HTTP 408、429 或 5xx 时，在同一把锁内等待 2 秒，最多重试一次。首次请求若已成功但响应丢失，重试可能触发重放检测并撤销整组令牌。凭证被拒绝、重试耗尽、响应格式无效或新凭证写盘失败时，保留 `refresh_pending` 并重新登录。后续调用看到遗留标记就停止，避免重复重试。一次性授权码只交换一次。
 3. 发现同步冲突、旧副本覆盖、重复刷新或服务端拒绝令牌：停止所有共享该授权的刷新任务，隔离同步副本。由操作者重新授权并在唯一刷新端保存新 token；不要自动轮流尝试冲突文件中的 refresh token，也不要回滚旧备份。
 4. 恢复：`login` 成功写回后清除未完成标记，再执行只读查询验证；其他机器改用独立授权，或通过统一刷新端访问。
 
@@ -44,7 +44,10 @@ Python 3.9+ 标准库、Unix `fcntl` 文件锁、age、系统 CA 证书和网络
 
 已有 token 的文件保留原字段。不要把 secret 放在命令行、普通临时文件或对话里。
 
-运行 `python3 scripts/vultr.py login`，按提示在 Console 选择该应用授权。浏览器跳转到注册的 callback 后复制完整 URL，粘贴到脚本的隐藏输入。脚本不监听端口，浏览器提示连接失败不影响地址栏中的 code；callback 必须与配置完全一致。不要接受他人提供的授权回调。该模式由操作者发起并选择 Console 授权，未自动构造带 state/PKCE 的浏览器授权 URL。
+1. 在交互终端运行 `python3 scripts/vultr.py login`，保持命令运行。
+2. 打开终端生成的 `https://console.vultr.com/oauth/authorize` 链接，登录 Vultr，核对应用及权限后点击 **Authorize**。无需进入 Authorized OAuth Applications 列表。
+3. 跳转后复制浏览器地址栏中的完整 URL，保留 `code` 和 `state`。脚本不监听端口，localhost 提示连接失败时仍可复制地址。
+4. 将完整 URL 粘贴回原终端的隐藏输入，按回车。脚本核对注册的 callback 和本次随机生成的 `state`，校验通过后才交换授权码。若重启命令，请使用新链接重新授权。不要分享回调 URL。
 
 脚本使用应用 Basic 认证交换授权码，form 字段为 `redirect_url`；完成后写入 access/refresh token、expires_at 等字段。不提供旧的独立 listen/pending 明文文件流程。
 
